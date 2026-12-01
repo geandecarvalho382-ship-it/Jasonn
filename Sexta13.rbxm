@@ -1,0 +1,1796 @@
+<?xml version="1.0" encoding="utf-8"?>
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Meta name="ExplicitAutoJoints">true</Meta>
+<Item class="Workspace" referent="RBX1"><Properties><string name="Name">Workspace</string></Properties>
+<Item class="Part" referent="RBX2"><Properties><string name="Name">Baseplate</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-10</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>512</X><Y>20</Y><Z>512</Z></Vector3><Color3uint8 name="Color3uint8">4284702562</Color3uint8></Properties></Item>
+<Item class="SpawnLocation" referent="RBX3"><Properties><string name="Name">SpawnLocation</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3><Color3uint8 name="Color3uint8">4288914085</Color3uint8><bool name="Neutral">true</bool><int name="Duration">0</int></Properties></Item>
+</Item>
+<Item class="Lighting" referent="RBX4"><Properties><string name="Name">Lighting</string><string name="TimeOfDay">00:30:00</string><float name="Brightness">1</float></Properties></Item>
+<Item class="ReplicatedStorage" referent="RBX5"><Properties><string name="Name">ReplicatedStorage</string></Properties>
+<Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- ModuleScript | ReplicatedStorage | nome: Config
+local Config = {}
+
+-- ===== Rodada =====
+Config.MinPlayers = 1        -- 1 = dá pra testar sozinho (o Jason vira bot). Em jogo público use 2 ou mais
+Config.Intermission = 20     -- segundos de espera entre rodadas
+Config.RoundTime = 600       -- tempo máximo da rodada (segundos)
+Config.DefaultBots = 3       -- total de sobreviventes (bots completam quem faltar)
+
+-- ===== Jason =====
+Config.JasonHealth = 100
+Config.JasonSpeed = 16
+Config.JasonDamage = 40
+Config.JasonRange = 7
+Config.JasonCooldown = 1
+Config.SkillTime = 6          -- segundos invisível
+Config.SkillSpeedMult = 1.9   -- velocidade durante a habilidade
+Config.SkillCooldown = 28
+
+-- ===== Sobreviventes =====
+Config.WalkSpeed = 14
+Config.SprintSpeed = 22
+Config.StaminaMax = 100
+Config.StaminaDrain = 25      -- por segundo correndo
+Config.StaminaRegen = 12      -- por segundo parado/andando
+
+-- ===== Armas (uso único) =====
+Config.WeaponDamage = 10
+Config.WeaponRange = { Pistol = 45, Shotgun = 22, Machete = 8, Axe = 8 }
+Config.StunTime = 10          -- Jason estonado
+Config.StunImmunity = 12      -- depois do estun ele fica imune por esse tempo
+
+-- ===== Carro e polícia =====
+Config.CarReadyDelay = 8
+Config.CarSpeed = 60
+Config.StallTime = 5
+Config.StallCooldown = 14
+Config.PoliceDelay = 150
+Config.PoliceReach = 12
+
+-- ===== Dificuldades =====
+-- Jason bot: 0 Fácil | 1 Normal | 2 Difícil | 3 Inteligente
+Config.JasonBot = {
+	[0] = { speed = 12.5, hit = 1.2 },
+	[1] = { speed = 15, hit = 1.0 },
+	[2] = { speed = 17, hit = 0.8 },
+	[3] = { speed = 17, hit = 0.7 },
+}
+-- Sobreviventes bots: 0 Normal | 1 Difícil | 2 Profissional
+Config.SurvivorBot = {
+	[0] = { speed = 14, flee = 55 },
+	[1] = { speed = 16, flee = 70 },
+	[2] = { speed = 19, flee = 90 },
+}
+-- Ajuda quando o Jason é jogador: 0 Nenhuma | 1 Média | 2 Grande
+Config.Assist = {
+	[0] = { speed = 1, range = 1, dmg = 1, cd = 1, stun = 1 },
+	[1] = { speed = 1.07, range = 1.15, dmg = 1.1, cd = 0.8, stun = 0.8 },
+	[2] = { speed = 1.15, range = 1.3, dmg = 1.25, cd = 0.55, stun = 0.7 },
+}
+
+-- ===== Música de perigo de cada skin do Jason =====
+-- Suba o mp3 em Create > Audio no site do Roblox e cole o ID aqui: "rbxassetid://123456"
+Config.JasonMusic = {
+	["Jason (com máscara)"] = "rbxassetid://114182706276293",
+	["Jason (sem máscara)"] = "rbxassetid://127622584096767",
+	-- ["Parte 4"] = "rbxassetid://0",   -- skins novas: nome do Model = nome aqui
+}
+
+return Config
+]]></ProtectedString></Properties></Item>
+</Item>
+<Item class="ServerScriptService" referent="RBX7"><Properties><string name="Name">ServerScriptService</string></Properties>
+<Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">MapBuilder</string><ProtectedString name="Source"><![CDATA[-- ModuleScript | ServerScriptService | nome: MapBuilder
+local M = {}
+local GY = 0.2 -- altura do chão (o mapa de montanhas usa 1.0)
+
+function M.part(parent, name, size, cf, color, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Color = color or Color3.fromRGB(110, 110, 110)
+	p.Material = material or Enum.Material.Plastic
+	p.Parent = parent
+	return p
+end
+local part = M.part
+
+local function house(map, spots, cx, cz)
+	local W, D, H = 18, 14, 9
+	local f = Instance.new("Model")
+	f.Name = "House"
+	f.Parent = map
+	local wood = Color3.fromRGB(120, 88, 60)
+	part(f, "Floor", Vector3.new(W, 0.2, D), CFrame.new(cx, GY + 0.1, cz), Color3.fromRGB(90, 70, 50), Enum.Material.WoodPlanks)
+	part(f, "Roof", Vector3.new(W + 2, 1, D + 2), CFrame.new(cx, GY + H + 0.5, cz), Color3.fromRGB(70, 40, 40))
+	local y = GY + H / 2
+	part(f, "Back", Vector3.new(W, H, 1), CFrame.new(cx, y, cz - D / 2), wood, Enum.Material.Wood)
+	part(f, "Left", Vector3.new(1, H, D), CFrame.new(cx - W / 2, y, cz), wood, Enum.Material.Wood)
+	part(f, "Right", Vector3.new(1, H, D), CFrame.new(cx + W / 2, y, cz), wood, Enum.Material.Wood)
+	local seg = (W - 5) / 2
+	part(f, "FrontL", Vector3.new(seg, H, 1), CFrame.new(cx - (2.5 + seg / 2), y, cz + D / 2), wood, Enum.Material.Wood)
+	part(f, "FrontR", Vector3.new(seg, H, 1), CFrame.new(cx + (2.5 + seg / 2), y, cz + D / 2), wood, Enum.Material.Wood)
+	part(f, "FrontTop", Vector3.new(5, H - 7, 1), CFrame.new(cx, GY + 7 + (H - 7) / 2, cz + D / 2), wood, Enum.Material.Wood)
+	for _, o in ipairs({ { -5, -3 }, { 5, -3 }, { 0, 2 } }) do
+		local s = part(spots, "Spot", Vector3.new(1, 1, 1), CFrame.new(cx + o[1], GY + 1, cz + o[2]))
+		s.Transparency = 1
+		s.CanCollide = false
+	end
+end
+
+local function tree(map, x, z, rnd, y0)
+	y0 = y0 or GY
+	local h = 10 + rnd:NextNumber() * 6
+	local t = part(map, "Trunk", Vector3.new(h, 2, 2), CFrame.new(x, y0 + h / 2, z) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(80, 55, 35), Enum.Material.Wood)
+	t.Shape = Enum.PartType.Cylinder
+	local c = part(map, "Crown", Vector3.new(9, 9, 9), CFrame.new(x, y0 + h + 2, z), Color3.fromRGB(20, 70, 30), Enum.Material.Grass)
+	c.Shape = Enum.PartType.Ball
+	c.CanCollide = false
+end
+
+-- Carro: Body + VehicleSeat "Seat" + 3 bancos extras + rodas de enfeite
+function M.car(map, x, z)
+	local m = Instance.new("Model")
+	m.Name = "Car"
+	local body = part(m, "Body", Vector3.new(6, 2, 12), CFrame.new(x, GY + 2.2, z), Color3.fromRGB(40, 80, 170), Enum.Material.Metal)
+	body.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 1, 1)
+	local function add(name, class, size, off, color)
+		local p = Instance.new(class)
+		p.Name = name
+		p.Size = size
+		p.CFrame = body.CFrame * CFrame.new(off)
+		p.Anchored = false
+		if color then p.Color = color end
+		p.Parent = m
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = body
+		w.Part1 = p
+		w.Parent = p
+		return p
+	end
+	local seat = add("Seat", "VehicleSeat", Vector3.new(2, 1, 2), Vector3.new(-1.4, 1.5, 0.5))
+	seat.MaxSpeed = 0
+	seat.Torque = 0
+	seat.TurnSpeed = 0
+	add("Seat2", "Seat", Vector3.new(2, 1, 2), Vector3.new(1.4, 1.5, 0.5))
+	add("Seat3", "Seat", Vector3.new(2, 1, 2), Vector3.new(-1.4, 1.5, 3.5))
+	add("Seat4", "Seat", Vector3.new(2, 1, 2), Vector3.new(1.4, 1.5, 3.5))
+	add("Cabin", "Part", Vector3.new(5.6, 0.4, 7), Vector3.new(0, 3.2, 2), Color3.fromRGB(25, 50, 110))
+	for _, o in ipairs({ { -3.2, -4 }, { 3.2, -4 }, { -3.2, 4 }, { 3.2, 4 } }) do
+		local w = add("Wheel", "Part", Vector3.new(1, 2.4, 2.4), Vector3.new(o[1], -0.6, o[2]), Color3.fromRGB(20, 20, 20))
+		w.Shape = Enum.PartType.Cylinder
+		w.CustomPhysicalProperties = PhysicalProperties.new(0.1, 0, 0, 1, 1)
+	end
+	m.PrimaryPart = body
+	m.Parent = map
+	return m
+end
+
+local function classic()
+	GY = 0.2
+	workspace.Terrain:Clear()
+	local map = Instance.new("Model")
+	map.Name = "Map"
+	part(map, "Ground", Vector3.new(520, 2, 520), CFrame.new(0, GY - 1, 0), Color3.fromRGB(30, 58, 32), Enum.Material.Grass)
+	part(map, "Road", Vector3.new(10, 0.1, 205), CFrame.new(0, GY + 0.05, 122), Color3.fromRGB(70, 60, 50))
+
+	local spots = Instance.new("Folder")
+	spots.Name = "ItemSpots"
+	spots.Parent = map
+	local hp = { { -45, -40 }, { 45, -40 }, { -50, 30 }, { 50, 35 }, { 0, -70 }, { -20, 70 }, { 25, 65 }, { -85, -5 }, { 85, 0 } }
+	for _, p in ipairs(hp) do house(map, spots, p[1], p[2]) end
+
+	local rnd = Random.new(7)
+	local placed = 0
+	while placed < 90 do
+		local x = rnd:NextInteger(-240, 240)
+		local z = rnd:NextInteger(-240, 240)
+		local ok = not (math.abs(x) < 12 and z > 0)
+		for _, p in ipairs(hp) do
+			if (Vector2.new(x, z) - Vector2.new(p[1], p[2])).Magnitude < 20 then ok = false end
+		end
+		if (Vector2.new(x, z) - Vector2.new(0, 10)).Magnitude < 25 then ok = false end
+		if ok then
+			tree(map, x, z, rnd)
+			placed = placed + 1
+		end
+	end
+
+	M.car(map, 0, 10)
+
+	local phone = part(map, "Phone", Vector3.new(2, 5, 2), CFrame.new(-25, GY + 2.5, -10), Color3.fromRGB(30, 130, 80))
+	phone.CanCollide = false
+	local police = part(map, "Police", Vector3.new(4, 1, 4), CFrame.new(110, GY + 0.5, -100))
+	police.Transparency = 1
+	police.CanCollide = false
+	local exit = part(map, "Exit", Vector3.new(18, 10, 18), CFrame.new(0, GY + 5, 228), Color3.fromRGB(255, 220, 60))
+	exit.Transparency = 0.7
+	exit.CanCollide = false
+	part(map, "GateL", Vector3.new(1, 12, 1), CFrame.new(-9, GY + 6, 228), Color3.fromRGB(255, 200, 40))
+	part(map, "GateR", Vector3.new(1, 12, 1), CFrame.new(9, GY + 6, 228), Color3.fromRGB(255, 200, 40))
+
+	local js = part(map, "JasonSpawn", Vector3.new(4, 1, 4), CFrame.new(0, GY + 0.5, -110))
+	js.Transparency = 1
+	js.CanCollide = false
+	local sp = Instance.new("Folder")
+	sp.Name = "Spawns"
+	sp.Parent = map
+	for i = 1, 6 do
+		local a = i / 6 * math.pi * 2
+		local s = part(sp, "Spawn" .. i, Vector3.new(4, 1, 4), CFrame.new(math.cos(a) * 8, GY + 0.5, 28 + math.sin(a) * 8))
+		s.Transparency = 1
+		s.CanCollide = false
+	end
+	return map
+end
+
+
+-- ===== Mapa de montanhas: rio, 2 caminhos (um certo, um sem saída) =====
+local RDS = {
+	tr = { { 0, 10 }, { 0, 60 }, { 10, 105 }, { 18, 140 } },
+	L = { { 18, 140 }, { -30, 175 }, { -85, 200 }, { -125, 235 } },
+	R = { { 18, 140 }, { 70, 170 }, { 115, 200 }, { 145, 232 } },
+}
+local RIVER = { { -260, 95 }, { -120, 115 }, { 0, 105 }, { 120, 120 }, { 260, 100 } }
+
+local function sst(a, b, x)
+	x = math.clamp((x - a) / (b - a), 0, 1)
+	return x * x * (3 - 2 * x)
+end
+local function plDist(px, pz, pl)
+	local m = math.huge
+	for i = 1, #pl - 1 do
+		local a, b = pl[i], pl[i + 1]
+		local dx, dz = b[1] - a[1], b[2] - a[2]
+		local t = math.clamp(((px - a[1]) * dx + (pz - a[2]) * dz) / (dx * dx + dz * dz), 0, 1)
+		local d = math.sqrt((px - a[1] - t * dx) ^ 2 + (pz - a[2] - t * dz) ^ 2)
+		if d < m then m = d end
+	end
+	return m
+end
+local function roadDist(x, z) return math.min(plDist(x, z, RDS.tr), plDist(x, z, RDS.L), plDist(x, z, RDS.R)) end
+
+local function heightAt(x, z, dead)
+	local r = math.sqrt(x * x + z * z)
+	local n = math.sin(x * 0.018) * math.cos(z * 0.021) * 0.6 + math.sin(x * 0.043 + 1.3) * math.sin(z * 0.037 + 0.7) * 0.3 + math.sin(x * 0.09 + z * 0.07) * 0.1
+	local rd = roadDist(x, z)
+	local rc = sst(6, 22, rd)
+	local h = math.max(0, n * 0.5 + 0.5 - 0.28) * 75 * sst(95, 170, r) * rc
+	local ed = math.sqrt((x - dead[1]) ^ 2 + (z - dead[2]) ^ 2)
+	if ed < 60 then h = math.max(h, rc * 32 * (1 - sst(35, 60, ed))) end
+	local top = 1 + h
+	local rv = plDist(x, z, RIVER)
+	if rv < 16 then
+		local k = sst(9, 16, rv)
+		top = (1 + h) * k + (-4) * (1 - k)
+	end
+	return top, rd, rv
+end
+
+local function buildTerrain(dead)
+	local T = workspace.Terrain
+	T:Clear()
+	local N, NY = 130, 20
+	local HS, RDm, RVm = {}, {}, {}
+	for xi = 1, N do
+		local hx, rx, vx = {}, {}, {}
+		local x = -260 + (xi - 0.5) * 4
+		for zi = 1, N do
+			local z = -260 + (zi - 0.5) * 4
+			hx[zi], rx[zi], vx[zi] = heightAt(x, z, dead)
+		end
+		HS[xi], RDm[xi], RVm[xi] = hx, rx, vx
+	end
+	local mats, occ = {}, {}
+	for xi = 1, N do
+		local mx, ox = {}, {}
+		for yi = 1, NY do
+			local my, oy = {}, {}
+			local bottom = -8 + (yi - 1) * 4
+			for zi = 1, N do
+				local h = HS[xi][zi]
+				local o = math.clamp((h - bottom) / 4, 0, 1)
+				local mat = Enum.Material.Air
+				if o > 0 then
+					if RDm[xi][zi] < 6.5 and h < 1.6 and h > 0.5 then
+						mat = Enum.Material.Asphalt
+					elseif h > 36 then
+						mat = Enum.Material.Snow
+					elseif h > 14 then
+						mat = Enum.Material.Rock
+					elseif h < -1 then
+						mat = Enum.Material.Mud
+					else
+						mat = Enum.Material.Grass
+					end
+				elseif RVm[xi][zi] < 16 and bottom < 0.5 then
+					mat = Enum.Material.Water
+					o = math.clamp((0.5 - bottom) / 4, 0, 1)
+				end
+				my[zi] = mat
+				oy[zi] = o
+			end
+			mx[yi], ox[yi] = my, oy
+		end
+		mats[xi], occ[xi] = mx, ox
+	end
+	T:WriteVoxels(Region3.new(Vector3.new(-260, -8, -260), Vector3.new(260, 72, 260)), 4, mats, occ)
+end
+
+local function mountains()
+	GY = 1.0
+	local good = math.random(2)
+	local goodPl = (good == 1) and RDS.L or RDS.R
+	local badPl = (good == 1) and RDS.R or RDS.L
+	local ex = goodPl[#goodPl]
+	local dead = badPl[#badPl]
+	buildTerrain(dead)
+
+	local map = Instance.new("Model")
+	map.Name = "Map"
+	local spots = Instance.new("Folder")
+	spots.Name = "ItemSpots"
+	spots.Parent = map
+	local hp = { { -45, -40 }, { 45, -40 }, { -50, 30 }, { 50, 35 }, { 0, -70 }, { -20, 70 }, { 25, 65 }, { -85, -5 }, { 85, 0 } }
+	for _, p in ipairs(hp) do house(map, spots, p[1], p[2]) end
+
+	local rnd = Random.new(11)
+	local placed, tries = 0, 0
+	while placed < 140 and tries < 2000 do
+		tries = tries + 1
+		local x, z = rnd:NextInteger(-250, 250), rnd:NextInteger(-250, 250)
+		local h, rd = heightAt(x, z, dead)
+		local ok = h > 1.2 and h < 40 and rd > 11
+		for _, p in ipairs(hp) do
+			if (Vector2.new(x, z) - Vector2.new(p[1], p[2])).Magnitude < 20 then ok = false end
+		end
+		if (Vector2.new(x, z) - Vector2.new(0, 10)).Magnitude < 25 then ok = false end
+		if ok then
+			tree(map, x, z, rnd, h - 0.5)
+			placed = placed + 1
+		end
+	end
+
+	-- ponte sobre o rio, na estrada principal
+	local c = Vector3.new(10.5, GY, 106)
+	part(map, "Bridge", Vector3.new(12, 0.4, 34), CFrame.lookAt(c, c + Vector3.new(10, 0, 45)), Color3.fromRGB(110, 80, 50), Enum.Material.WoodPlanks)
+
+	M.car(map, 0, 10)
+	local phone = part(map, "Phone", Vector3.new(2, 5, 2), CFrame.new(-25, GY + 2.5, -10), Color3.fromRGB(30, 130, 80))
+	phone.CanCollide = false
+	local police = part(map, "Police", Vector3.new(4, 1, 4), CFrame.new(70, GY + 0.5, -60))
+	police.Transparency = 1
+	police.CanCollide = false
+	local exit = part(map, "Exit", Vector3.new(18, 10, 18), CFrame.new(ex[1], GY + 5, ex[2]), Color3.fromRGB(255, 220, 60))
+	exit.Transparency = 1
+	exit.CanCollide = false
+	part(map, "GateL", Vector3.new(1, 12, 1), CFrame.new(ex[1] - 9, GY + 6, ex[2]), Color3.fromRGB(255, 200, 40))
+	part(map, "GateR", Vector3.new(1, 12, 1), CFrame.new(ex[1] + 9, GY + 6, ex[2]), Color3.fromRGB(255, 200, 40))
+	local js = part(map, "JasonSpawn", Vector3.new(4, 1, 4), CFrame.new(-55, GY + 0.5, -75))
+	js.Transparency = 1
+	js.CanCollide = false
+	local sp = Instance.new("Folder")
+	sp.Name = "Spawns"
+	sp.Parent = map
+	for i = 1, 6 do
+		local a = i / 6 * math.pi * 2
+		local s = part(sp, "Spawn" .. i, Vector3.new(4, 1, 4), CFrame.new(math.cos(a) * 8, GY + 0.5, 28 + math.sin(a) * 8))
+		s.Transparency = 1
+		s.CanCollide = false
+	end
+	return map
+end
+
+-- kind: 1 = clássico (plano), 2 = montanhas com rio e dois caminhos
+function M.build(kind)
+	if kind == 2 then return mountains() end
+	return classic()
+end
+
+return M
+]]></ProtectedString></Properties></Item>
+<Item class="Script" referent="RBX9"><Properties><string name="Name">GameServer</string><ProtectedString name="Source"><![CDATA[-- Script (normal) | ServerScriptService | nome: GameServer
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local SS = game:GetService("ServerStorage")
+local RunService = game:GetService("RunService")
+local PathfindingService = game:GetService("PathfindingService")
+local DataStoreService = game:GetService("DataStoreService")
+
+local Config = require(RS:WaitForChild("Config"))
+local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
+
+Players.CharacterAutoLoads = false
+
+-- ========== comunicação com os clientes ==========
+local Remotes = Instance.new("Folder")
+Remotes.Name = "Remotes"
+Remotes.Parent = RS
+local function remote(n)
+	local r = Instance.new("RemoteEvent")
+	r.Name = n
+	r.Parent = Remotes
+	return r
+end
+local R = { Attack = remote("Attack"), Skill = remote("Skill"), Weapon = remote("Weapon"), Sprint = remote("Sprint"),
+	Equip = remote("Equip"), Option = remote("Option"), Msg = remote("Msg") }
+local State = Instance.new("Configuration")
+State.Name = "State"
+State.Parent = RS
+
+-- ========== constantes ==========
+local WEAPONS = { Pistol = true, Shotgun = true, Machete = true, Axe = true }
+local PT = { Battery = "Bateria", Gas = "Gasolina", Key = "Chave", Fuse = "Fusível", Pistol = "Pistola", Shotgun = "Espingarda", Machete = "Facão", Axe = "Machado" }
+local ITEM_COLOR = {
+	Battery = Color3.fromRGB(60, 120, 255), Gas = Color3.fromRGB(255, 60, 60), Key = Color3.fromRGB(255, 220, 60), Fuse = Color3.fromRGB(80, 255, 120),
+	Pistol = Color3.fromRGB(200, 200, 200), Shotgun = Color3.fromRGB(170, 120, 70), Machete = Color3.fromRGB(150, 150, 170), Axe = Color3.fromRGB(190, 90, 60),
+}
+local DEFAULT_JASON = { "Jason (com máscara)", "Jason (sem máscara)" }
+
+local Options = { map = 1, jd = 1, bd = 0, ja = 0, bots = Config.DefaultBots }
+for k, v in pairs(Options) do State:SetAttribute("Opt_" .. k, v) end
+
+local G = { phase = "Lobby", rid = 0, survivors = {}, bots = {}, hostPlr = nil, skip = false }
+local F = {}
+
+-- ========== utilidades ==========
+function F.msg(t) R.Msg:FireAllClients(t) end
+function F.tell(model, t)
+	local p = model and Players:GetPlayerFromCharacter(model)
+	if p then R.Msg:FireClient(p, t) end
+end
+function F.set(k, v) State:SetAttribute(k, v) end
+function F.now() return workspace:GetServerTimeNow() end
+function F.hum(m) return m and m:FindFirstChildOfClass("Humanoid") end
+function F.root(m) return m and m:FindFirstChild("HumanoidRootPart") end
+function F.alive(m)
+	if not m or not m.Parent then return false end
+	if m:GetAttribute("Role") ~= "Survivor" or m:GetAttribute("Dead") or m:GetAttribute("Escaped") then return false end
+	local h = F.hum(m)
+	return h ~= nil and h.Health > 0
+end
+function F.host()
+	if G.hostPlr and G.hostPlr.Parent == Players then return G.hostPlr end
+	G.hostPlr = Players:GetPlayers()[1]
+	return G.hostPlr
+end
+
+-- ========== skins ==========
+function F.skinList(kind)
+	local list = {}
+	if kind == "Jason" then
+		for _, n in ipairs(DEFAULT_JASON) do table.insert(list, n) end
+	else
+		table.insert(list, "Sobrevivente")
+	end
+	local f = SS:FindFirstChild(kind == "Jason" and "JasonSkins" or "SurvivorSkins")
+	if f then
+		for _, c in ipairs(f:GetChildren()) do table.insert(list, c.Name) end
+	end
+	return list
+end
+function F.publishSkins()
+	F.set("JasonSkins", table.concat(F.skinList("Jason"), "|"))
+	F.set("SurvSkins", table.concat(F.skinList("Survivor"), "|"))
+end
+
+function F.makeMask(m)
+	local head = m:FindFirstChild("Head")
+	if not head then return end
+	local face = head:FindFirstChild("face")
+	if face then face.Transparency = 1 end
+	local function piece(name, size, off, color)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.Color = color
+		p.Material = Enum.Material.SmoothPlastic
+		p.CanCollide = false
+		p.Massless = true
+		p.CFrame = head.CFrame * CFrame.new(off)
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = head
+		w.Part1 = p
+		w.Parent = p
+		p.Parent = m
+	end
+	local hs = head.Size
+	local z = -(hs.Z / 2 + 0.12)
+	piece("Mask", Vector3.new(hs.X * 0.95, hs.Y * 1.05, 0.25), Vector3.new(0, 0, z), Color3.fromRGB(235, 235, 225))
+	piece("MaskEyeL", Vector3.new(hs.X * 0.22, hs.Y * 0.18, 0.28), Vector3.new(-hs.X * 0.22, hs.Y * 0.12, z - 0.03), Color3.fromRGB(10, 10, 10))
+	piece("MaskEyeR", Vector3.new(hs.X * 0.22, hs.Y * 0.18, 0.28), Vector3.new(hs.X * 0.22, hs.Y * 0.12, z - 0.03), Color3.fromRGB(10, 10, 10))
+	piece("MaskMark", Vector3.new(hs.X * 0.5, hs.Y * 0.07, 0.28), Vector3.new(0, hs.Y * 0.3, z - 0.03), Color3.fromRGB(190, 20, 20))
+end
+
+function F.defaultJasonLook(m, skin)
+	for _, c in ipairs(m:GetChildren()) do
+		if c:IsA("Shirt") or c:IsA("Pants") or c:IsA("ShirtGraphic") or c:IsA("Accessory") then c:Destroy() end
+	end
+	for _, p in ipairs(m:GetChildren()) do
+		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+			p.Color = (p.Name == "Head") and Color3.fromRGB(175, 165, 145) or Color3.fromRGB(65, 75, 55)
+		end
+	end
+	local hum = F.hum(m)
+	for _, n in ipairs({ "BodyHeightScale", "BodyWidthScale", "BodyDepthScale" }) do
+		local v = hum and hum:FindFirstChild(n)
+		if v then v.Value = (n == "BodyHeightScale") and 1.2 or 1.12 end
+	end
+	if skin == DEFAULT_JASON[1] then F.makeMask(m) end
+end
+
+-- ========== salvar preferências (opcional) ==========
+local store
+pcall(function() store = DataStoreService:GetDataStore("F13Skins_v1") end)
+function F.loadPrefs(plr)
+	if not store then return end
+	local ok, data = pcall(function() return store:GetAsync(tostring(plr.UserId)) end)
+	if ok and type(data) == "table" then
+		if data.j and table.find(F.skinList("Jason"), data.j) then plr:SetAttribute("JasonSkin", data.j) end
+		if data.s and table.find(F.skinList("Survivor"), data.s) then plr:SetAttribute("SurvSkin", data.s) end
+	end
+end
+function F.savePrefs(plr)
+	if not store then return end
+	pcall(function() store:SetAsync(tostring(plr.UserId), { j = plr:GetAttribute("JasonSkin"), s = plr:GetAttribute("SurvSkin") }) end)
+end
+
+-- ========== itens ==========
+function F.spawnItem(kind, pos)
+	if not G.items then return end
+	local p = Instance.new("Part")
+	p.Name = kind
+	p.Size = Vector3.new(1.5, 1.5, 1.5)
+	p.Anchored = true
+	p.CanCollide = false
+	p.Material = Enum.Material.Neon
+	p.Color = ITEM_COLOR[kind] or Color3.new(1, 1, 1)
+	p.Position = pos + Vector3.new(0, 1.2, 0)
+	p:SetAttribute("Kind", kind)
+	local folder = SS:FindFirstChild("Items")
+	local mdl = folder and folder:FindFirstChild(kind)
+	if mdl then
+		p.Transparency = 1
+		local c = mdl:Clone()
+		for _, d in ipairs(c:GetDescendants()) do
+			if d:IsA("BasePart") then d.Anchored = true d.CanCollide = false end
+		end
+		if c:IsA("Model") then c:PivotTo(p.CFrame) elseif c:IsA("BasePart") then c.CFrame = p.CFrame end
+		c.Parent = p
+	end
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = "Pegar"
+	pp.ObjectText = PT[kind] or kind
+	pp.HoldDuration = 0.3
+	pp.MaxActivationDistance = 9
+	pp.RequiresLineOfSight = false
+	pp.Parent = p
+	pp.Triggered:Connect(function(plr)
+		local ch = plr.Character
+		if ch and F.alive(ch) then F.pickup(ch, p) end
+	end)
+	p.Parent = G.items
+end
+
+function F.pickup(m, item)
+	if not item or not item.Parent then return false end
+	local kind = item:GetAttribute("Kind")
+	if WEAPONS[kind] then
+		if (m:GetAttribute("Weapon") or "") ~= "" then F.tell(m, "Você já tem uma arma") return false end
+		m:SetAttribute("Weapon", kind)
+	else
+		if (m:GetAttribute("Carry") or "") ~= "" then F.tell(m, "Você já está carregando algo") return false end
+		m:SetAttribute("Carry", kind)
+	end
+	item:Destroy()
+	F.tell(m, "Pegou: " .. (PT[kind] or kind))
+	return true
+end
+
+function F.dropItems(m)
+	local r = F.root(m)
+	if not r then return end
+	for _, a in ipairs({ "Carry", "Weapon" }) do
+		local k = m:GetAttribute(a) or ""
+		if k ~= "" then
+			F.spawnItem(k, Vector3.new(r.Position.X, 0.2, r.Position.Z))
+			m:SetAttribute(a, "")
+		end
+	end
+end
+
+function F.spawnAllItems()
+	local list = { "Battery", "Gas", "Key", "Fuse", "Pistol", "Pistol", "Machete", "Machete", "Axe", "Shotgun" }
+	local spots = G.spots
+	for i = #spots, 2, -1 do
+		local j = math.random(i)
+		spots[i], spots[j] = spots[j], spots[i]
+	end
+	for i, kind in ipairs(list) do
+		local pos = spots[i] or Vector3.new(math.random(-60, 60), 0.2, math.random(-60, 60))
+		F.spawnItem(kind, pos)
+	end
+end
+
+-- ========== carro ==========
+function F.carPos() return G.carBody and G.carBody.Position or Vector3.new(0, 0, 10) end
+
+function F.carParts(fn)
+	for _, d in ipairs(G.car:GetDescendants()) do fn(d) end
+end
+
+function F.deliverCar(m)
+	local c = m:GetAttribute("Carry") or ""
+	if c == "Battery" or c == "Gas" or c == "Key" then
+		F.set(c, true)
+		m:SetAttribute("Carry", "")
+		F.msg(PT[c] .. " instalada no carro")
+		if State:GetAttribute("Battery") and State:GetAttribute("Gas") and State:GetAttribute("Key") and not G.carStarting then
+			G.carStarting = true
+			local rid = G.rid
+			task.delay(Config.CarReadyDelay, function()
+				if G.rid ~= rid or G.phase ~= "Round" then return end
+				G.carReady = true
+				F.set("CarReady", true)
+				F.carParts(function(d)
+					if d:IsA("BasePart") then d.Anchored = false end
+					if d:IsA("Seat") or d:IsA("VehicleSeat") then d.Disabled = false end
+				end)
+				pcall(function() G.carBody:SetNetworkOwner(nil) end)
+				F.msg("Carro pronto! Entre nele e dirija até a saída")
+			end)
+		end
+		return true
+	end
+	return false
+end
+
+function F.carStall()
+	if not G.carReady or G.carDone or os.clock() < (G.stallCool or 0) then return end
+	G.stallUntil = os.clock() + Config.StallTime
+	G.stallCool = os.clock() + Config.StallCooldown
+	F.set("StallUntil", F.now() + Config.StallTime)
+	F.msg("O Jason desligou o carro!")
+end
+
+function F.driver()
+	local o = G.seat and G.seat.Occupant
+	return o and o.Parent or nil
+end
+
+function F.driveStep(dt)
+	if not G.carReady or G.carDone or not G.seat or not G.carBody then return end
+	local body = G.carBody
+	local v = body.AssemblyLinearVelocity
+	local drv = F.driver()
+	if not drv or os.clock() < (G.stallUntil or 0) then
+		body.AssemblyLinearVelocity = Vector3.new(v.X * 0.9, v.Y, v.Z * 0.9)
+		body.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+		return
+	end
+	local th, st = G.seat.ThrottleFloat, G.seat.SteerFloat
+	local look = body.CFrame.LookVector
+	body.AssemblyLinearVelocity = Vector3.new(look.X * th * Config.CarSpeed, v.Y, look.Z * th * Config.CarSpeed)
+	local dir = (th < 0) and -1 or 1
+	local turn = (th ~= 0) and (-st * 1.8 * dir) or 0
+	body.AssemblyAngularVelocity = Vector3.new(0, turn, 0)
+	-- chegou na saída?
+	local ex = G.exitPos
+	local d = Vector3.new(body.Position.X - ex.X, 0, body.Position.Z - ex.Z).Magnitude
+	if d < (G.exitRadius or 20) then
+		G.carDone = true
+		F.carParts(function(s)
+			if s:IsA("Seat") or s:IsA("VehicleSeat") then
+				local o = s.Occupant
+				if o and o.Parent then F.escape(o.Parent) end
+			end
+		end)
+		body.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+		body.Anchored = true
+		F.msg("O carro chegou na saída!")
+	end
+end
+
+-- ========== telefone e polícia ==========
+function F.deliverPhone(m)
+	if (m:GetAttribute("Carry") or "") == "Fuse" and not State:GetAttribute("Fuse") then
+		F.set("Fuse", true)
+		m:SetAttribute("Carry", "")
+		G.policeLeft = Config.PoliceDelay
+		F.set("PoliceTime", G.policeLeft)
+		F.msg("Fusível colocado! A polícia está a caminho")
+		return true
+	end
+	return false
+end
+
+function F.arrivePolice()
+	if State:GetAttribute("PoliceOn") then return end
+	F.set("PoliceX", G.polePos.X)
+	F.set("PoliceZ", G.polePos.Z)
+	F.set("PoliceOn", true)
+	F.msg("A POLÍCIA CHEGOU! Corra até ela!")
+	local mdl = Instance.new("Model")
+	mdl.Name = "PoliceCar"
+	local function bp(size, off, color, neon)
+		local p = Instance.new("Part")
+		p.Size = size
+		p.Anchored = true
+		p.Color = color
+		if neon then p.Material = Enum.Material.Neon end
+		p.CFrame = CFrame.new(G.polePos + off)
+		p.Parent = mdl
+		return p
+	end
+	bp(Vector3.new(7, 2, 14), Vector3.new(0, 2, 0), Color3.fromRGB(240, 240, 240))
+	bp(Vector3.new(6, 1.5, 6), Vector3.new(0, 3.7, 0), Color3.fromRGB(20, 20, 20))
+	local lr = bp(Vector3.new(2, 0.6, 1), Vector3.new(-1.5, 4.8, 0), Color3.fromRGB(255, 0, 0), true)
+	local lb = bp(Vector3.new(2, 0.6, 1), Vector3.new(1.5, 4.8, 0), Color3.fromRGB(0, 60, 255), true)
+	local pr = Instance.new("PointLight")
+	pr.Range = 30
+	pr.Parent = lr
+	local pb = Instance.new("PointLight")
+	pb.Range = 30
+	pb.Parent = lb
+	mdl.Parent = G.map
+	local rid = G.rid
+	task.spawn(function()
+		local f = true
+		while G.rid == rid and G.phase == "Round" and mdl.Parent do
+			lr.Color = f and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(40, 0, 0)
+			lb.Color = f and Color3.fromRGB(0, 0, 40) or Color3.fromRGB(0, 80, 255)
+			pr.Color = Color3.fromRGB(255, 0, 0)
+			pb.Color = Color3.fromRGB(0, 80, 255)
+			pr.Brightness = f and 4 or 0
+			pb.Brightness = f and 0 or 4
+			f = not f
+			task.wait(0.3)
+		end
+	end)
+end
+
+function F.escape(m)
+	if not m or m:GetAttribute("Escaped") then return end
+	m:SetAttribute("Escaped", true)
+	F.dropItems(m)
+	local plr = Players:GetPlayerFromCharacter(m)
+	if plr then
+		plr:SetAttribute("Spec", true)
+		R.Msg:FireClient(plr, "Você escapou! Agora você assiste os outros.")
+		local hum, root = F.hum(m), F.root(m)
+		if hum then hum.Sit = false end
+		if root then
+			m:PivotTo(CFrame.new(0, 800, 0))
+			root.Anchored = true
+		end
+	else
+		m:Destroy()
+	end
+end
+
+-- ========== Jason ==========
+function F.jasonStunned() return os.clock() < (G.stunUntil or 0) end
+
+function F.applySpeed()
+	local hum = F.hum(G.jason)
+	if not hum then return end
+	if F.jasonStunned() then hum.WalkSpeed = 0 return end
+	local sp = G.baseSpeed or Config.JasonSpeed
+	if os.clock() < (G.invUntil or 0) then sp = sp * Config.SkillSpeedMult end
+	hum.WalkSpeed = sp
+end
+
+function F.stunJason()
+	local m = G.jason
+	if not m or F.jasonStunned() or os.clock() < (G.stunImmune or 0) then return end
+	local t = Config.StunTime * (G.assist and G.assist.stun or 1)
+	G.stunUntil = os.clock() + t
+	G.stunImmune = G.stunUntil + Config.StunImmunity
+	G.invUntil = 0
+	m:SetAttribute("Invis", false)
+	m:SetAttribute("StunUntil", F.now() + t)
+	F.applySpeed()
+	F.msg("JASON ESTONADO!")
+	task.delay(t, function() if G.jason == m then F.applySpeed() end end)
+end
+
+function F.damageJason(dmg, stun)
+	local hum = F.hum(G.jason)
+	if not hum then return end
+	hum:TakeDamage(dmg)
+	if stun then F.stunJason() end
+end
+
+function F.jasonHit()
+	local m = G.jason
+	local jr = F.root(m)
+	if not jr or F.jasonStunned() then return end
+	local A = G.assist
+	local range = Config.JasonRange * A.range
+	for _, s in ipairs(G.survivors) do
+		if F.alive(s) then
+			local r = F.root(s)
+			local to = r.Position - jr.Position
+			if to.Magnitude <= range and (to.Magnitude < 3 or jr.CFrame.LookVector:Dot(to.Unit) > 0.1) then
+				F.hum(s):TakeDamage(Config.JasonDamage * A.dmg)
+			end
+		end
+	end
+	if G.seat and G.seat.Occupant and G.carBody and (jr.Position - G.carBody.Position).Magnitude < 16 then F.carStall() end
+end
+
+function F.skillReady() return os.clock() >= (G.skillCool or 0) and os.clock() >= (G.invUntil or 0) and not F.jasonStunned() end
+
+function F.jasonSkill()
+	local m = G.jason
+	if not m or not F.skillReady() then return end
+	local A = G.assist
+	G.invUntil = os.clock() + Config.SkillTime
+	G.skillCool = G.invUntil + Config.SkillCooldown * A.cd
+	m:SetAttribute("Invis", true)
+	m:SetAttribute("SkillReadyAt", F.now() + Config.SkillTime + Config.SkillCooldown * A.cd)
+	F.applySpeed()
+	task.delay(Config.SkillTime, function()
+		if G.jason == m then
+			m:SetAttribute("Invis", false)
+			F.applySpeed()
+		end
+	end)
+end
+
+function F.useWeapon(m, isBot)
+	local w = m:GetAttribute("Weapon") or ""
+	local jr, r = F.root(G.jason), F.root(m)
+	if w == "" or not jr or not r then return false end
+	local to = jr.Position - r.Position
+	if to.Magnitude > (Config.WeaponRange[w] or 0) then return false end
+	if isBot then
+		r.CFrame = CFrame.lookAt(r.Position, Vector3.new(jr.Position.X, r.Position.Y, jr.Position.Z))
+	elseif r.CFrame.LookVector:Dot(to.Unit) < 0.2 then
+		F.tell(m, "Mire no Jason!")
+		return false
+	end
+	m:SetAttribute("Weapon", "")
+	F.damageJason(Config.WeaponDamage, true)
+	return true
+end
+
+-- ========== spawn ==========
+function F.setupRole(m, role, skin)
+	local hum = F.hum(m)
+	m:SetAttribute("Role", role)
+	m:SetAttribute("Skin", skin)
+	local hs = m:FindFirstChild("Health")
+	if hs and hs:IsA("Script") then hs:Destroy() end
+	if role == "Jason" then
+		hum.MaxHealth = Config.JasonHealth
+		hum.Health = Config.JasonHealth
+		local custom = SS:FindFirstChild("JasonSkins") and SS.JasonSkins:FindFirstChild(skin)
+		if not custom then F.defaultJasonLook(m, skin) end
+	else
+		hum.MaxHealth = 100
+		hum.Health = 100
+		hum.WalkSpeed = Config.WalkSpeed
+		m:SetAttribute("Carry", "")
+		m:SetAttribute("Weapon", "")
+		m:SetAttribute("Stamina", Config.StaminaMax)
+	end
+	hum.Died:Connect(function()
+		if role == "Survivor" then
+			m:SetAttribute("Dead", true)
+			F.dropItems(m)
+			local plr = Players:GetPlayerFromCharacter(m)
+			if plr then plr:SetAttribute("Spec", true) end
+			F.msg((m.Name or "Sobrevivente") .. " foi eliminado")
+		end
+	end)
+	local plr = Players:GetPlayerFromCharacter(m)
+	if plr then
+		plr:SetAttribute("Role", role)
+		plr:SetAttribute("Spec", false)
+	end
+end
+
+function F.spawnHuman(plr, role, cf)
+	local skin = plr:GetAttribute(role == "Jason" and "JasonSkin" or "SurvSkin") or F.skinList(role == "Jason" and "Jason" or "Survivor")[1]
+	local folder = SS:FindFirstChild(role == "Jason" and "JasonSkins" or "SurvivorSkins")
+	local custom = folder and folder:FindFirstChild(skin)
+	if custom and custom:IsA("Model") then
+		local m = custom:Clone()
+		m.Name = plr.Name
+		plr.Character = m
+		m.Parent = workspace
+	else
+		plr:LoadCharacter()
+	end
+	local ch = plr.Character
+	if not ch then return nil end
+	local hum = ch:WaitForChild("Humanoid", 5)
+	local root = ch:WaitForChild("HumanoidRootPart", 5)
+	if not hum or not root then return nil end
+	root.Anchored = false
+	ch:PivotTo(cf)
+	F.setupRole(ch, role, skin)
+	return ch
+end
+
+function F.newRig(name)
+	local ok, m = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not m then
+		warn("[F13] Não consegui criar o bot (precisa estar com o jogo publicado/online)")
+		return nil
+	end
+	m.Name = name
+	return m
+end
+
+function F.spawnBot(role, cf, name)
+	local skin = DEFAULT_JASON[1]
+	local m
+	if role == "Jason" then
+		local h = F.host()
+		skin = (h and h:GetAttribute("JasonSkin")) or skin
+		local custom = SS:FindFirstChild("JasonSkins") and SS.JasonSkins:FindFirstChild(skin)
+		if custom and custom:IsA("Model") then m = custom:Clone() m.Name = name end
+	end
+	m = m or F.newRig(name)
+	if not m then return nil end
+	m:SetAttribute("Bot", true)
+	m.Parent = workspace
+	m:PivotTo(cf)
+	F.setupRole(m, role, skin)
+	table.insert(G.bots, m)
+	return m
+end
+
+-- ========== IA dos bots ==========
+function F.walkTo(m, goal)
+	local hum, root = F.hum(m), F.root(m)
+	if not hum or not root then return end
+	local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+	local ok = pcall(function() path:ComputeAsync(root.Position, goal) end)
+	if ok and path.Status == Enum.PathStatus.Success then
+		local wps = path:GetWaypoints()
+		local wp = wps[3] or wps[2] or wps[#wps]
+		if wp then hum:MoveTo(wp.Position) return end
+	end
+	hum:MoveTo(goal)
+end
+
+function F.botGoal(m)
+	local root = F.root(m)
+	if State:GetAttribute("PoliceOn") then return G.polePos end
+	local c = m:GetAttribute("Carry") or ""
+	if c == "Fuse" then
+		if (root.Position - G.phonePos).Magnitude < 8 then F.deliverPhone(m) end
+		return G.phonePos
+	elseif c ~= "" then
+		if (root.Position - F.carPos()).Magnitude < 10 then F.deliverCar(m) end
+		return F.carPos()
+	end
+	local best, bd = nil, 1e9
+	for _, it in ipairs(G.items:GetChildren()) do
+		local k = it:GetAttribute("Kind")
+		local need
+		if WEAPONS[k] then need = (m:GetAttribute("Weapon") or "") == "" else need = not State:GetAttribute(k) end
+		if need then
+			local d = (it.Position - root.Position).Magnitude
+			if d < bd then best, bd = it, d end
+		end
+	end
+	if best then
+		if bd < 5 then F.pickup(m, best) end
+		return best.Position
+	end
+	return F.carPos() + Vector3.new(math.random(-15, 15), 0, math.random(-15, 15))
+end
+
+function F.survivorAI(m, rid)
+	local D = Config.SurvivorBot[Options.bd] or Config.SurvivorBot[0]
+	local hum, root = F.hum(m), F.root(m)
+	hum.WalkSpeed = D.speed
+	task.spawn(function()
+		while G.rid == rid and F.alive(m) do
+			local jr = F.root(G.jason)
+			local jd = jr and (jr.Position - root.Position).Magnitude or 1e9
+			if G.jason and G.jason:GetAttribute("Invis") and jd > 8 then jd = 1e9 end
+			local stunned = F.jasonStunned()
+			local w = m:GetAttribute("Weapon") or ""
+			local goal
+			if stunned and w ~= "" and jr then
+				goal = jr.Position
+				if jd < (Config.WeaponRange[w] or 0) - 1 then F.useWeapon(m, true) end
+			elseif jd < D.flee and not stunned then
+				goal = root.Position + (root.Position - jr.Position).Unit * 40
+				if w ~= "" and jd < (Config.WeaponRange[w] or 0) - 2 then F.useWeapon(m, true) end
+			else
+				goal = F.botGoal(m)
+			end
+			F.walkTo(m, goal)
+			task.wait(0.5)
+		end
+	end)
+end
+
+function F.jasonAI(m, rid)
+	local hum = F.hum(m)
+	local D = Config.JasonBot[Options.jd] or Config.JasonBot[1]
+	G.baseSpeed = D.speed
+	F.applySpeed()
+	task.spawn(function()
+		local lastHit = 0
+		while G.rid == rid and hum.Health > 0 do
+			if F.jasonStunned() then
+				hum:MoveTo(F.root(m).Position)
+			else
+				local target, td = nil, 1e9
+				local drv = F.driver()
+				local jr = F.root(m)
+				if drv and Options.jd >= 1 and F.alive(drv) then
+					target = drv
+					td = (F.root(drv).Position - jr.Position).Magnitude
+				else
+					for _, s in ipairs(G.survivors) do
+						if F.alive(s) then
+							local d = (F.root(s).Position - jr.Position).Magnitude
+							local score = d
+							if Options.jd == 3 and (s:GetAttribute("Carry") or "") ~= "" then score = score - 15 end
+							if not target or score < td then target, td = s, score end
+						end
+					end
+					if target then td = (F.root(target).Position - jr.Position).Magnitude end
+				end
+				if target then
+					local tr = F.root(target)
+					if Options.jd >= 2 and F.skillReady() and td > 25 and td < 90 then F.jasonSkill() end
+					if td <= Config.JasonRange * 0.9 then
+						jr.CFrame = CFrame.lookAt(jr.Position, Vector3.new(tr.Position.X, jr.Position.Y, tr.Position.Z))
+						if os.clock() - lastHit >= D.hit then
+							lastHit = os.clock()
+							F.jasonHit()
+						end
+						hum:MoveTo(tr.Position)
+					else
+						F.walkTo(m, tr.Position)
+					end
+				end
+			end
+			task.wait(0.35)
+		end
+	end)
+end
+
+-- ========== mapa ==========
+function F.mapNames()
+	local names = { "Clássico", "Montanhas" }
+	local f = SS:FindFirstChild("Maps")
+	if f then
+		for _, c in ipairs(f:GetChildren()) do table.insert(names, c.Name) end
+	end
+	return names
+end
+
+function F.bindMap(map)
+	local function find(n) return map:FindFirstChild(n, true) end
+	local function posOf(i)
+		if not i then return nil end
+		if i:IsA("BasePart") then return i.Position end
+		if i:IsA("Model") then return i:GetPivot().Position end
+		return nil
+	end
+	local function basePart(i)
+		if not i then return nil end
+		if i:IsA("BasePart") then return i end
+		return i:FindFirstChildWhichIsA("BasePart", true)
+	end
+	G.car = find("Car") or MapBuilder.car(map, 0, 10)
+	G.carBody = G.car.PrimaryPart or G.car:FindFirstChild("Body") or G.car:FindFirstChildWhichIsA("BasePart", true)
+	G.seat = G.car:FindFirstChildWhichIsA("VehicleSeat", true)
+	G.carReady, G.carDone, G.carStarting = false, false, false
+	F.carParts(function(d)
+		if d:IsA("BasePart") then d.Anchored = true end
+		if d:IsA("Seat") or d:IsA("VehicleSeat") then d.Disabled = true end
+	end)
+	local cp = Instance.new("ProximityPrompt")
+	cp.ActionText = "Instalar peça"
+	cp.ObjectText = "Carro"
+	cp.HoldDuration = 1.5
+	cp.MaxActivationDistance = 14
+	cp.RequiresLineOfSight = false
+	cp.Parent = G.carBody
+	cp.Triggered:Connect(function(plr)
+		local ch = plr.Character
+		if ch and F.alive(ch) and not F.deliverCar(ch) then F.tell(ch, "Traga bateria, gasolina ou chave") end
+	end)
+
+	local phone = find("Phone")
+	G.phonePos = posOf(phone) or Vector3.new(-25, 3, -10)
+	local pb = basePart(phone)
+	if pb then
+		local pp = Instance.new("ProximityPrompt")
+		pp.ActionText = "Colocar fusível"
+		pp.ObjectText = "Telefone"
+		pp.HoldDuration = 1.5
+		pp.MaxActivationDistance = 12
+		pp.RequiresLineOfSight = false
+		pp.Parent = pb
+		pp.Triggered:Connect(function(plr)
+			local ch = plr.Character
+			if ch and F.alive(ch) and not F.deliverPhone(ch) then F.tell(ch, "Traga o fusível") end
+		end)
+	end
+	G.polePos = posOf(find("Police")) or Vector3.new(110, 1, -100)
+	local ex = find("Exit")
+	G.exitPos = posOf(ex) or Vector3.new(0, 1, 228)
+	local eb = basePart(ex)
+	G.exitRadius = eb and (math.max(eb.Size.X, eb.Size.Z) / 2 + 6) or 20
+	G.jasonCF = CFrame.new((posOf(find("JasonSpawn")) or Vector3.new(0, 1, -110)) + Vector3.new(0, 4, 0))
+	G.spawnCFs = {}
+	local sf = find("Spawns")
+	if sf then
+		for _, s in ipairs(sf:GetChildren()) do
+			local p = posOf(s)
+			if p then table.insert(G.spawnCFs, CFrame.new(p + Vector3.new(0, 4, 0))) end
+		end
+	end
+	if #G.spawnCFs == 0 then
+		for i = 1, 6 do
+			table.insert(G.spawnCFs, CFrame.new(F.carPos() + Vector3.new(math.cos(i) * 10, 4, math.sin(i) * 10)))
+		end
+	end
+	G.spots = {}
+	local sp = find("ItemSpots") or find("ItemSpawns")
+	if sp then
+		for _, s in ipairs(sp:GetChildren()) do
+			local p = posOf(s)
+			if p then table.insert(G.spots, p) end
+		end
+	end
+end
+
+function F.buildMap()
+	local f = SS:FindFirstChild("Maps")
+	local idx = Options.map - 2
+	if f and idx >= 1 and f:GetChildren()[idx] then
+		workspace.Terrain:Clear()
+		local m = f:GetChildren()[idx]:Clone()
+		m.Name = "Map"
+		return m
+	end
+	return MapBuilder.build(Options.map)
+end
+
+-- ========== rodada ==========
+function F.pickJason(plrs)
+	local want = {}
+	for _, p in ipairs(plrs) do
+		if p:GetAttribute("WantJason") then table.insert(want, p) end
+	end
+	if #plrs >= 2 then
+		if #want > 0 then return want[math.random(#want)] end
+		return plrs[math.random(#plrs)]
+	end
+	if #want == 1 then return want[1] end
+	return nil
+end
+
+function F.tick(dt)
+	for _, s in ipairs(G.survivors) do
+		if F.alive(s) and not s:GetAttribute("Bot") then
+			local hum = F.hum(s)
+			local st = s:GetAttribute("Stamina") or Config.StaminaMax
+			local run = s:GetAttribute("Sprint") and hum.MoveDirection.Magnitude > 0 and st > 0
+			if run then
+				st = math.max(0, st - Config.StaminaDrain * dt)
+				hum.WalkSpeed = Config.SprintSpeed
+			else
+				st = math.min(Config.StaminaMax, st + Config.StaminaRegen * dt)
+				hum.WalkSpeed = Config.WalkSpeed
+			end
+			s:SetAttribute("Stamina", math.floor(st))
+		end
+	end
+	F.driveStep(dt)
+	if State:GetAttribute("PoliceOn") then
+		for _, s in ipairs(G.survivors) do
+			if F.alive(s) then
+				local r = F.root(s)
+				if r and (r.Position - G.polePos).Magnitude < Config.PoliceReach then F.escape(s) end
+			end
+		end
+	end
+end
+
+function F.endRound(reason)
+	G.phase = "End"
+	if G.hb then G.hb:Disconnect() G.hb = nil end
+	local esc, dead = 0, 0
+	for _, s in ipairs(G.survivors) do
+		if s:GetAttribute("Escaped") then esc = esc + 1 end
+		if s:GetAttribute("Dead") then dead = dead + 1 end
+	end
+	local text
+	if reason == "jason" then text = "O Jason foi derrotado! Sobreviventes vencem!"
+	elseif esc > 0 then text = esc .. " sobrevivente(s) escaparam! Sobreviventes vencem."
+	else text = "O Jason venceu!" end
+	F.set("Phase", "End")
+	F.set("Msg", text)
+	F.msg(text)
+	task.wait(8)
+	if G.map then G.map:Destroy() end
+	if G.items then G.items:Destroy() end
+	workspace.Terrain:Clear()
+	for _, b in ipairs(G.bots) do if b.Parent then b:Destroy() end end
+	G.bots, G.survivors, G.jason, G.map, G.items = {}, {}, nil, nil, nil
+	for _, p in ipairs(Players:GetPlayers()) do
+		p:SetAttribute("Spec", false)
+		p:SetAttribute("Role", "")
+		task.spawn(function() p:LoadCharacter() end)
+	end
+	G.phase = "Lobby"
+	F.set("Phase", "Lobby")
+	F.set("Msg", "")
+end
+
+function F.runRound()
+	G.rid = G.rid + 1
+	local rid = G.rid
+	G.phase = "Round"
+	G.skip = false
+	G.stunUntil, G.stunImmune, G.invUntil, G.skillCool, G.stallUntil, G.stallCool, G.hitCool = 0, 0, 0, 0, 0, 0, 0
+	G.policeLeft = nil
+	G.survivors, G.bots = {}, {}
+	for _, k in ipairs({ "Battery", "Gas", "Key", "Fuse", "CarReady", "PoliceOn" }) do F.set(k, false) end
+	F.set("PoliceTime", -1)
+	F.set("StallUntil", 0)
+	F.set("Phase", "Round")
+	F.set("Msg", "")
+	G.items = Instance.new("Folder")
+	G.items.Name = "Items"
+	G.items.Parent = workspace
+	local map = F.buildMap()
+	map.Parent = workspace
+	G.map = map
+	F.bindMap(map)
+
+	local plrs = Players:GetPlayers()
+	local jp = F.pickJason(plrs)
+	G.assist = Config.Assist[jp and Options.ja or 0] or Config.Assist[0]
+	if jp then
+		G.jason = F.spawnHuman(jp, "Jason", G.jasonCF)
+		G.baseSpeed = Config.JasonSpeed * G.assist.speed
+	else
+		G.jason = F.spawnBot("Jason", G.jasonCF, "Jason")
+	end
+	if not G.jason then
+		warn("[F13] Falha ao criar o Jason")
+		G.over = true
+	else
+		F.applySpeed()
+		local n = 0
+		for _, p in ipairs(plrs) do
+			if p ~= jp then
+				local ch = F.spawnHuman(p, "Survivor", G.spawnCFs[(n % #G.spawnCFs) + 1])
+				n = n + 1
+				if ch then table.insert(G.survivors, ch) end
+			end
+		end
+		local total = math.max(Options.bots, 2)
+		for i = #G.survivors + 1, total do
+			local b = F.spawnBot("Survivor", G.spawnCFs[(i % #G.spawnCFs) + 1], "Bot" .. i)
+			if b then table.insert(G.survivors, b) end
+		end
+		F.spawnAllItems()
+		for _, s in ipairs(G.survivors) do
+			if s:GetAttribute("Bot") then F.survivorAI(s, rid) end
+		end
+		if G.jason:GetAttribute("Bot") then F.jasonAI(G.jason, rid) end
+		G.hb = RunService.Heartbeat:Connect(function(dt) F.tick(dt) end)
+	end
+
+	local t0 = os.clock()
+	local reason = "time"
+	G.over = G.over or false
+	while true do
+		task.wait(1)
+		local left = Config.RoundTime - (os.clock() - t0)
+		F.set("Time", math.max(0, math.floor(left)))
+		if left <= 0 then reason = "time" break end
+		if G.over or #Players:GetPlayers() == 0 then reason = "over" break end
+		local jh = F.hum(G.jason)
+		if not jh or jh.Health <= 0 then reason = "jason" break end
+		if G.policeLeft and G.policeLeft > 0 then
+			G.policeLeft = G.policeLeft - 1
+			F.set("PoliceTime", G.policeLeft)
+			if G.policeLeft <= 0 then F.arrivePolice() end
+		end
+		local n = 0
+		for _, s in ipairs(G.survivors) do
+			if F.alive(s) then n = n + 1 end
+		end
+		if n == 0 then reason = "all" break end
+	end
+	G.over = false
+	F.endRound(reason)
+end
+
+-- ========== eventos dos jogadores ==========
+R.Attack.OnServerEvent:Connect(function(plr)
+	if G.phase == "Round" and plr.Character == G.jason and os.clock() - (G.hitCool or 0) >= Config.JasonCooldown * G.assist.cd then
+		G.hitCool = os.clock()
+		F.jasonHit()
+	end
+end)
+R.Skill.OnServerEvent:Connect(function(plr)
+	if G.phase == "Round" and plr.Character == G.jason then F.jasonSkill() end
+end)
+R.Weapon.OnServerEvent:Connect(function(plr)
+	local ch = plr.Character
+	if G.phase == "Round" and ch and F.alive(ch) then F.useWeapon(ch, false) end
+end)
+R.Sprint.OnServerEvent:Connect(function(plr, on)
+	if plr.Character then plr.Character:SetAttribute("Sprint", on == true) end
+end)
+R.Equip.OnServerEvent:Connect(function(plr, kind, name)
+	if typeof(name) ~= "string" or (kind ~= "Jason" and kind ~= "Survivor") then return end
+	if not table.find(F.skinList(kind), name) then return end
+	plr:SetAttribute(kind == "Jason" and "JasonSkin" or "SurvSkin", name)
+	F.savePrefs(plr)
+end)
+R.Option.OnServerEvent:Connect(function(plr, key, val)
+	if key == "WantJason" then plr:SetAttribute("WantJason", val == true) return end
+	if plr ~= F.host() or G.phase ~= "Lobby" then return end
+	if key == "start" then G.skip = true return end
+	local lim = { map = { 1, #F.mapNames() }, jd = { 0, 3 }, bd = { 0, 2 }, ja = { 0, 2 }, bots = { 2, 8 } }
+	local l = lim[key]
+	if not l or type(val) ~= "number" then return end
+	val = math.clamp(math.floor(val), l[1], l[2])
+	Options[key] = val
+	F.set("Opt_" .. key, val)
+end)
+
+local function onPlayer(plr)
+	plr:SetAttribute("JasonSkin", DEFAULT_JASON[1])
+	plr:SetAttribute("SurvSkin", "Sobrevivente")
+	plr:SetAttribute("Role", "")
+	F.loadPrefs(plr)
+	task.wait(0.5)
+	plr:LoadCharacter()
+	if G.phase == "Round" or G.phase == "End" then plr:SetAttribute("Spec", true) end
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, p in ipairs(Players:GetPlayers()) do task.spawn(onPlayer, p) end
+Players.PlayerRemoving:Connect(function(plr)
+	if G.phase == "Round" and plr.Character and plr.Character == G.jason then G.over = true end
+end)
+
+-- ========== loop principal ==========
+F.publishSkins()
+F.set("MapNames", table.concat(F.mapNames(), "|"))
+task.spawn(function()
+	while true do
+		G.phase = "Lobby"
+		F.set("Phase", "Lobby")
+		while #Players:GetPlayers() < Config.MinPlayers do
+			F.set("Time", 0)
+			local h = F.host()
+			F.set("HostId", h and h.UserId or 0)
+			task.wait(1)
+		end
+		for t = Config.Intermission, 1, -1 do
+			F.set("Time", t)
+			local h = F.host()
+			F.set("HostId", h and h.UserId or 0)
+			if G.skip or #Players:GetPlayers() < Config.MinPlayers then break end
+			task.wait(1)
+		end
+		if #Players:GetPlayers() >= Config.MinPlayers then
+			F.set("MapNames", table.concat(F.mapNames(), "|"))
+			local ok, err = pcall(F.runRound)
+			if not ok then
+				warn("[F13] erro na rodada: " .. tostring(err))
+				G.phase = "Lobby"
+				task.wait(3)
+			end
+		end
+	end
+end)
+]]></ProtectedString></Properties></Item>
+</Item>
+<Item class="ServerStorage" referent="RBX10"><Properties><string name="Name">ServerStorage</string></Properties>
+<Item class="Folder" referent="RBX11"><Properties><string name="Name">JasonSkins</string></Properties></Item>
+<Item class="Folder" referent="RBX12"><Properties><string name="Name">SurvivorSkins</string></Properties></Item>
+<Item class="Folder" referent="RBX13"><Properties><string name="Name">Maps</string></Properties></Item>
+<Item class="Folder" referent="RBX14"><Properties><string name="Name">Items</string></Properties></Item>
+</Item>
+<Item class="StarterPlayer" referent="RBX15"><Properties><string name="Name">StarterPlayer</string></Properties>
+<Item class="StarterPlayerScripts" referent="RBX16"><Properties><string name="Name">StarterPlayerScripts</string></Properties>
+<Item class="LocalScript" referent="RBX17"><Properties><string name="Name">Client</string><ProtectedString name="Source"><![CDATA[-- LocalScript | StarterPlayer > StarterPlayerScripts | nome: Client
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+
+local lp = Players.LocalPlayer
+local cam = workspace.CurrentCamera
+local Config = require(RS:WaitForChild("Config"))
+local Remotes = RS:WaitForChild("Remotes")
+local State = RS:WaitForChild("State")
+
+local JD = { [0] = "Fácil", [1] = "Normal", [2] = "Difícil", [3] = "Inteligente" }
+local BD = { [0] = "Normal", [1] = "Difícil", [2] = "Profissional" }
+local JA = { [0] = "Nenhuma", [1] = "Média", [2] = "Grande" }
+local PT = { Battery = "Bateria", Gas = "Gasolina", Key = "Chave", Fuse = "Fusível", Pistol = "Pistola", Shotgun = "Espingarda", Machete = "Facão", Axe = "Machado" }
+local Prefs = { quality = 2, master = 1, music = 1 }
+local QUAL = { [0] = { "Baixa", Enum.QualityLevel.Level02 }, [1] = { "Média", Enum.QualityLevel.Level05 }, [2] = { "Alta", Enum.QualityLevel.Level08 }, [3] = { "Ultra", Enum.QualityLevel.Level10 } }
+
+-- ===== helpers de interface =====
+local gui = Instance.new("ScreenGui")
+gui.Name = "F13"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.Parent = lp:WaitForChild("PlayerGui")
+
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do o[k] = v end
+	o.Parent = parent
+	return o
+end
+local function label(parent, text, pos, size, ts, color)
+	return new("TextLabel", { Text = text, Position = pos, Size = size, BackgroundTransparency = 1, TextColor3 = color or Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamBold, TextSize = ts or 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left }, parent)
+end
+local function button(parent, text, pos, size, cb, color)
+	local b = new("TextButton", { Text = text, Position = pos, Size = size, BackgroundColor3 = color or Color3.fromRGB(150, 20, 25),
+		TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 18, BorderSizePixel = 0, TextWrapped = true }, parent)
+	new("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+	b.Activated:Connect(cb)
+	return b
+end
+local GRAY = Color3.fromRGB(60, 60, 60)
+local function split(s)
+	local t = {}
+	for w in string.gmatch(s or "", "[^|]+") do table.insert(t, w) end
+	return t
+end
+local function applyPrefs()
+	local q = QUAL[Prefs.quality]
+	pcall(function() settings().Rendering.QualityLevel = q[2] end)
+	pcall(function() UserSettings():GetService("UserGameSettings").MasterVolume = Prefs.master end)
+end
+
+-- ===== mensagem central =====
+local banner = label(gui, "", UDim2.new(0.2, 0, 0.12, 0), UDim2.new(0.6, 0, 0, 50), 24)
+banner.TextXAlignment = Enum.TextXAlignment.Center
+banner.TextStrokeTransparency = 0.3
+local bannerToken = 0
+local function say(t, secs)
+	bannerToken = bannerToken + 1
+	local my = bannerToken
+	banner.Text = t
+	task.delay(secs or 4, function() if bannerToken == my then banner.Text = "" end end)
+end
+Remotes.Msg.OnClientEvent:Connect(function(t) say(t, 5) end)
+
+-- ===== MENU (lobby) =====
+local menu = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1 }, gui)
+local title = label(menu, "SEXTA-FEIRA 13", UDim2.new(0.03, 0, 0.04, 0), UDim2.new(0.5, 0, 0, 60), 40, Color3.fromRGB(215, 25, 30))
+local sub = label(menu, "", UDim2.new(0.03, 0, 0.04, 62), UDim2.new(0.5, 0, 0, 24), 16)
+local panel = new("Frame", { Position = UDim2.new(0.36, 0, 0.12, 0), Size = UDim2.new(0.6, 0, 0.78, 0), BackgroundColor3 = Color3.fromRGB(10, 10, 12),
+	BackgroundTransparency = 0.15, Visible = false }, menu)
+new("UICorner", { CornerRadius = UDim.new(0, 12) }, panel)
+local currentPanel = nil
+local showPanel
+
+local function clearPanel()
+	for _, c in ipairs(panel:GetChildren()) do
+		if not c:IsA("UICorner") then c:Destroy() end
+	end
+end
+local function closeBtn()
+	button(panel, "X", UDim2.new(1, -46, 0, 6), UDim2.new(0, 40, 0, 36), function() currentPanel = nil panel.Visible = false end, GRAY)
+end
+local function cycleRow(y, text, getText, onPrev, onNext, enabled)
+	label(panel, text, UDim2.new(0.03, 0, 0, y), UDim2.new(0.4, 0, 0, 36), 16)
+	local pb = button(panel, "◀", UDim2.new(0.45, 0, 0, y), UDim2.new(0, 40, 0, 36), onPrev, GRAY)
+	local nb = button(panel, "▶", UDim2.new(0.93, -40, 0, y), UDim2.new(0, 40, 0, 36), onNext, GRAY)
+	local v = label(panel, getText(), UDim2.new(0.45, 46, 0, y), UDim2.new(0.48, -92, 0, 36), 16)
+	v.TextXAlignment = Enum.TextXAlignment.Center
+	pb.Visible, nb.Visible = enabled, enabled
+end
+local function isHost() return State:GetAttribute("HostId") == lp.UserId end
+
+local wantJason = false
+local function panelPlay()
+	clearPanel() closeBtn()
+	label(panel, "JOGAR", UDim2.new(0.03, 0, 0, 8), UDim2.new(0.5, 0, 0, 30), 22, Color3.fromRGB(215, 25, 30))
+	local host = isHost()
+	local names = split(State:GetAttribute("MapNames"))
+	local function opt(k, d) return State:GetAttribute("Opt_" .. k) or d end
+	local function bump(k, d, lo, hi)
+		local v = math.clamp(opt(k, lo) + d, lo, hi)
+		Remotes.Option:FireServer(k, v)
+	end
+	cycleRow(50, "Mapa", function() return names[opt("map", 1)] or "Clássico" end, function() bump("map", -1, 1, #names) end, function() bump("map", 1, 1, #names) end, host)
+	cycleRow(94, "Sobreviventes (total)", function() return tostring(opt("bots", 3)) end, function() bump("bots", -1, 2, 8) end, function() bump("bots", 1, 2, 8) end, host)
+	cycleRow(138, "Bots sobreviventes", function() return BD[opt("bd", 0)] end, function() bump("bd", -1, 0, 2) end, function() bump("bd", 1, 0, 2) end, host)
+	cycleRow(182, "Jason (bot)", function() return JD[opt("jd", 1)] end, function() bump("jd", -1, 0, 3) end, function() bump("jd", 1, 0, 3) end, host)
+	cycleRow(226, "Ajuda p/ Jason jogador", function() return JA[opt("ja", 0)] end, function() bump("ja", -1, 0, 2) end, function() bump("ja", 1, 0, 2) end, host)
+	if not host then label(panel, "Só o dono do servidor muda essas opções.", UDim2.new(0.03, 0, 0, 270), UDim2.new(0.9, 0, 0, 24), 14) end
+	local jb
+	jb = button(panel, wantJason and "Quero ser o Jason: SIM" or "Quero ser o Jason: NÃO", UDim2.new(0.03, 0, 0, 304), UDim2.new(0.94, 0, 0, 44), function()
+		wantJason = not wantJason
+		Remotes.Option:FireServer("WantJason", wantJason)
+		jb.Text = wantJason and "Quero ser o Jason: SIM" or "Quero ser o Jason: NÃO"
+	end, GRAY)
+	if host then
+		button(panel, "COMEÇAR AGORA", UDim2.new(0.03, 0, 0, 360), UDim2.new(0.94, 0, 0, 50), function() Remotes.Option:FireServer("start", true) end)
+	end
+end
+
+local skinTab, skinIdx = "Jason", 1
+local function panelSkins()
+	clearPanel() closeBtn()
+	label(panel, "PERSONALIZAR", UDim2.new(0.03, 0, 0, 8), UDim2.new(0.6, 0, 0, 30), 22, Color3.fromRGB(215, 25, 30))
+	button(panel, "JASON", UDim2.new(0.03, 0, 0, 50), UDim2.new(0.46, 0, 0, 40), function() skinTab, skinIdx = "Jason", 1 panelSkins() end, skinTab == "Jason" and Color3.fromRGB(150, 20, 25) or GRAY)
+	button(panel, "SOBREVIVENTE", UDim2.new(0.51, 0, 0, 50), UDim2.new(0.46, 0, 0, 40), function() skinTab, skinIdx = "Survivor", 1 panelSkins() end, skinTab == "Survivor" and Color3.fromRGB(150, 20, 25) or GRAY)
+	local list = split(State:GetAttribute(skinTab == "Jason" and "JasonSkins" or "SurvSkins"))
+	if #list == 0 then return end
+	skinIdx = math.clamp(skinIdx, 1, #list)
+	local attr = skinTab == "Jason" and "JasonSkin" or "SurvSkin"
+	cycleRow(110, "Skin", function() return list[skinIdx] end, function() skinIdx = (skinIdx - 2) % #list + 1 panelSkins() end, function() skinIdx = skinIdx % #list + 1 panelSkins() end, true)
+	local equipped = lp:GetAttribute(attr) == list[skinIdx]
+	local b = button(panel, equipped and "✓ EQUIPADA" or "EQUIPAR", UDim2.new(0.03, 0, 0, 170), UDim2.new(0.94, 0, 0, 48), function()
+		Remotes.Equip:FireServer(skinTab, list[skinIdx])
+		task.wait(0.2)
+		panelSkins()
+	end, equipped and GRAY or Color3.fromRGB(150, 20, 25))
+	label(panel, "Para criar mais skins: coloque um Model com Humanoid na pasta ServerStorage > JasonSkins (ou SurvivorSkins). O nome do Model vira o nome da skin.", UDim2.new(0.03, 0, 0, 240), UDim2.new(0.94, 0, 0, 70), 14)
+end
+
+local function panelSettings()
+	clearPanel() closeBtn()
+	label(panel, "CONFIGURAÇÕES", UDim2.new(0.03, 0, 0, 8), UDim2.new(0.6, 0, 0, 30), 22, Color3.fromRGB(215, 25, 30))
+	cycleRow(60, "Qualidade", function() return QUAL[Prefs.quality][1] end,
+		function() Prefs.quality = (Prefs.quality - 1) % 4 applyPrefs() panelSettings() end,
+		function() Prefs.quality = (Prefs.quality + 1) % 4 applyPrefs() panelSettings() end, true)
+	cycleRow(110, "Volume geral", function() return math.floor(Prefs.master * 100 + 0.5) .. "%" end,
+		function() Prefs.master = math.max(0, Prefs.master - 0.1) applyPrefs() panelSettings() end,
+		function() Prefs.master = math.min(1, Prefs.master + 0.1) applyPrefs() panelSettings() end, true)
+	cycleRow(160, "Música do Jason (perto)", function() return math.floor(Prefs.music * 100 + 0.5) .. "%" end,
+		function() Prefs.music = math.max(0, Prefs.music - 0.1) panelSettings() end,
+		function() Prefs.music = math.min(1, Prefs.music + 0.1) panelSettings() end, true)
+	label(panel, "Diminua a música do Jason se ela te assusta demais quando ele chega perto.", UDim2.new(0.03, 0, 0, 215), UDim2.new(0.94, 0, 0, 50), 14)
+end
+
+local TUT = {
+	"OBJETIVO\nSobreviventes: achem bateria, gasolina e chave para ligar o carro, e o fusível para chamar a polícia pelo telefone. Fujam do Jason!",
+	"ITENS NAS CASAS\nEntre nas casas e chegue perto dos itens brilhantes para pegar. Você carrega 1 peça por vez e 1 arma. Leve a peça até o carro (bateria, gasolina, chave) ou o telefone (fusível).",
+	"ARMAS (uso único)\nPistola, espingarda, facão e machado dão 10 de dano no Jason e o deixam ESTONADO por 10 segundos. Depois que acerta, a arma some.",
+	"CARRO\nComo o carro tem as 3 peças, ele liga sozinho em alguns segundos. Sente nele e dirija pela estrada até a saída. Cuidado: se o Jason chegar perto, ele pode DESLIGAR o carro por 5 segundos.",
+	"POLÍCIA\nColoque o fusível no telefone. Depois de um tempo a polícia chega (luzes vermelha e azul) e uma seta piscando mostra onde ela está. Quem chegar nela vence.",
+	"SER O JASON\nATACAR (F) tira 40 de vida. HABILIDADE (E): você fica invisível e corre muito por alguns segundos. Quebre os planos: ataque perto do carro para desligá-lo. Cuidado com as armas!",
+	"CONTROLES\nPC: WASD, mouse (câmera), Shift correr, F atacar/usar arma, E habilidade. Celular: botões na tela e arraste para virar a câmera para os lados, para cima e para baixo.",
+}
+local tutPage = 1
+local function panelTutorial()
+	clearPanel() closeBtn()
+	label(panel, "TUTORIAL (" .. tutPage .. "/" .. #TUT .. ")", UDim2.new(0.03, 0, 0, 8), UDim2.new(0.7, 0, 0, 30), 22, Color3.fromRGB(215, 25, 30))
+	label(panel, TUT[tutPage], UDim2.new(0.03, 0, 0, 56), UDim2.new(0.94, 0, 0, 260), 20)
+	button(panel, "◀", UDim2.new(0.03, 0, 1, -56), UDim2.new(0.3, 0, 0, 44), function() tutPage = (tutPage - 2) % #TUT + 1 panelTutorial() end, GRAY)
+	button(panel, "▶", UDim2.new(0.67, 0, 1, -56), UDim2.new(0.3, 0, 0, 44), function() tutPage = tutPage % #TUT + 1 panelTutorial() end, GRAY)
+end
+
+local PANELS = { play = panelPlay, skins = panelSkins, settings = panelSettings, tutorial = panelTutorial }
+showPanel = function(n)
+	currentPanel = n
+	panel.Visible = true
+	PANELS[n]()
+end
+local bx = UDim2.new(0.03, 0, 0, 0)
+local names = { { "JOGAR", "play" }, { "PERSONALIZAR", "skins" }, { "CONFIGURAÇÕES", "settings" }, { "TUTORIAL", "tutorial" } }
+for i, n in ipairs(names) do
+	button(menu, n[1], UDim2.new(0.03, 0, 0.04, 110 + (i - 1) * 56), UDim2.new(0.28, 0, 0, 48), function() showPanel(n[2]) end)
+end
+State.AttributeChanged:Connect(function(k)
+	if currentPanel == "play" and string.sub(k, 1, 4) == "Opt_" or k == "HostId" or k == "MapNames" then
+		if currentPanel == "play" then panelPlay() end
+	end
+end)
+
+-- ===== HUD =====
+local hud = label(gui, "", UDim2.new(0.01, 0, 0.02, 0), UDim2.new(0.5, 0, 0, 140), 16)
+hud.TextYAlignment = Enum.TextYAlignment.Top
+hud.TextStrokeTransparency = 0.5
+local bar = new("Frame", { Position = UDim2.new(0.5, -150, 1, -60), Size = UDim2.new(0, 300, 0, 50), BackgroundTransparency = 1, Visible = false }, gui)
+local specLbl = label(bar, "", UDim2.new(0, 50, 0, 0), UDim2.new(0, 200, 1, 0), 16)
+specLbl.TextXAlignment = Enum.TextXAlignment.Center
+local specIdx = 1
+button(bar, "◀", UDim2.new(0, 0, 0, 5), UDim2.new(0, 44, 0, 40), function() specIdx = specIdx - 1 end, GRAY)
+button(bar, "▶", UDim2.new(1, -44, 0, 5), UDim2.new(0, 44, 0, 40), function() specIdx = specIdx + 1 end, GRAY)
+
+local actFrame = new("Frame", { Position = UDim2.new(1, -170, 1, -230), Size = UDim2.new(0, 160, 0, 220), BackgroundTransparency = 1, Visible = false }, gui)
+local btnAtk = button(actFrame, "ATACAR", UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 64), function() end)
+local btnSkill = button(actFrame, "HABILIDADE", UDim2.new(0, 0, 0, 74), UDim2.new(1, 0, 0, 64), function() Remotes.Skill:FireServer() end, Color3.fromRGB(90, 40, 140))
+local btnRun = button(actFrame, "CORRER", UDim2.new(0, 0, 0, 148), UDim2.new(1, 0, 0, 64), function() end, Color3.fromRGB(40, 90, 150))
+btnAtk.Activated:Connect(function()
+	if lp:GetAttribute("Role") == "Jason" then Remotes.Attack:FireServer() else Remotes.Weapon:FireServer() end
+end)
+local function runInput(on) Remotes.Sprint:FireServer(on) end
+btnRun.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then runInput(true) end
+end)
+btnRun.InputEnded:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then runInput(false) end
+end)
+UIS.InputBegan:Connect(function(i, gp)
+	if gp then return end
+	if i.KeyCode == Enum.KeyCode.F then
+		if lp:GetAttribute("Role") == "Jason" then Remotes.Attack:FireServer() else Remotes.Weapon:FireServer() end
+	elseif i.KeyCode == Enum.KeyCode.E then Remotes.Skill:FireServer()
+	elseif i.KeyCode == Enum.KeyCode.LeftShift then runInput(true) end
+end)
+UIS.InputEnded:Connect(function(i) if i.KeyCode == Enum.KeyCode.LeftShift then runInput(false) end end)
+
+-- seta da polícia (pisca vermelho e azul)
+local parrow = new("TextLabel", { Text = "▲", Position = UDim2.new(1, -90, 0.4, 0), Size = UDim2.new(0, 80, 0, 80), BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBold, TextSize = 64, TextColor3 = Color3.fromRGB(255, 0, 0), Visible = false }, gui)
+local pdist = label(gui, "", UDim2.new(1, -100, 0.4, 82), UDim2.new(0, 100, 0, 22), 14)
+pdist.TextXAlignment = Enum.TextXAlignment.Center
+
+-- ===== loop de interface =====
+local function jasonModel()
+	for _, m in ipairs(workspace:GetChildren()) do
+		if m:IsA("Model") and m:GetAttribute("Role") == "Jason" then return m end
+	end
+	return nil
+end
+local function targets()
+	local t = {}
+	for _, m in ipairs(workspace:GetChildren()) do
+		if m:IsA("Model") and m ~= lp.Character then
+			local r = m:GetAttribute("Role")
+			local h = m:FindFirstChildOfClass("Humanoid")
+			if h and h.Health > 0 and (r == "Jason" or (r == "Survivor" and not m:GetAttribute("Dead") and not m:GetAttribute("Escaped"))) then table.insert(t, m) end
+		end
+	end
+	return t
+end
+
+local music = new("Sound", { Looped = true, Volume = 0 }, SoundService)
+local hidden = {}
+local function setInvisible(model, on)
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") or d:IsA("Decal") then
+			if on then
+				if hidden[d] == nil then hidden[d] = d.Transparency end
+				d.Transparency = 1
+			elseif hidden[d] ~= nil then
+				d.Transparency = hidden[d]
+				hidden[d] = nil
+			end
+		end
+	end
+end
+
+local flash = true
+task.spawn(function() while true do flash = not flash task.wait(0.3) end end)
+
+RunService.RenderStepped:Connect(function()
+	local phase = State:GetAttribute("Phase") or "Lobby"
+	local role = lp:GetAttribute("Role") or ""
+	local spec = lp:GetAttribute("Spec") == true
+	local inRound = phase == "Round"
+	menu.Visible = (phase == "Lobby")
+	actFrame.Visible = inRound and not spec and role ~= ""
+	btnSkill.Visible = role == "Jason"
+	btnRun.Visible = role == "Survivor"
+	btnAtk.Text = role == "Jason" and "ATACAR" or "USAR ARMA"
+	bar.Visible = inRound and spec
+
+	if phase == "Lobby" then
+		local t = State:GetAttribute("Time") or 0
+		sub.Text = (t > 0) and ("Próxima rodada em " .. t .. "s") or "Aguardando jogadores..."
+		hud.Text = ""
+	elseif phase == "Round" then
+		local ch = lp.Character
+		local s = {}
+		if State:GetAttribute("Time") then table.insert(s, "Tempo: " .. State:GetAttribute("Time") .. "s") end
+		if role == "Jason" then
+			local ready = ch and ch:GetAttribute("SkillReadyAt") or 0
+			local left = math.max(0, ready - workspace:GetServerTimeNow())
+			table.insert(s, left > 0 and ("Habilidade em " .. math.ceil(left) .. "s") or "Habilidade pronta (E)")
+			if ch and ch:GetAttribute("Invis") then table.insert(s, "INVISÍVEL") end
+			local su = ch and ch:GetAttribute("StunUntil") or 0
+			if su > workspace:GetServerTimeNow() then table.insert(s, "ESTONADO") end
+		else
+			local function ck(k) return State:GetAttribute(k) and "✔" or "…" end
+			local car = "Carro: bateria " .. ck("Battery") .. " gasolina " .. ck("Gas") .. " chave " .. ck("Key")
+			if State:GetAttribute("CarReady") then car = car .. " PRONTO" end
+			if (State:GetAttribute("StallUntil") or 0) > workspace:GetServerTimeNow() then car = car .. " ⚠ DESLIGADO" end
+			table.insert(s, car)
+			local pt = State:GetAttribute("PoliceTime") or -1
+			table.insert(s, "Polícia: " .. (State:GetAttribute("PoliceOn") and "CHEGOU! corra até ela" or (pt < 0 and "sem fusível" or (pt .. "s"))))
+			if ch then
+				local c, w = ch:GetAttribute("Carry") or "", ch:GetAttribute("Weapon") or ""
+				table.insert(s, "Carregando: " .. (c ~= "" and (PT[c] or c) or "nada") .. " | Arma: " .. (w ~= "" and (PT[w] or w) or "nenhuma"))
+				table.insert(s, "Fôlego: " .. (ch:GetAttribute("Stamina") or 100) .. "%")
+			end
+		end
+		local jm = jasonModel()
+		if jm and jm:GetAttribute("StunUntil") and jm:GetAttribute("StunUntil") > workspace:GetServerTimeNow() and role ~= "Jason" then table.insert(s, "JASON ESTONADO!") end
+		hud.Text = table.concat(s, "\n")
+	else
+		hud.Text = ""
+	end
+
+	-- invisibilidade do Jason (só os outros deixam de ver)
+	local jm = jasonModel()
+	if jm then
+		local inv = jm:GetAttribute("Invis") == true and jm ~= lp.Character
+		if inv or next(hidden) then setInvisible(jm, inv) end
+	end
+
+	-- espectador
+	if inRound and spec then
+		local t = targets()
+		if #t > 0 then
+			specIdx = ((specIdx - 1) % #t) + 1
+			local m = t[specIdx]
+			local h = m:FindFirstChildOfClass("Humanoid")
+			if h and cam.CameraSubject ~= h then cam.CameraSubject = h end
+			specLbl.Text = "Assistindo: " .. m.Name
+		else
+			specLbl.Text = "Ninguém para assistir"
+		end
+	elseif cam.CameraSubject and lp.Character and not spec then
+		local h = lp.Character:FindFirstChildOfClass("Humanoid")
+		if h and cam.CameraSubject ~= h then cam.CameraSubject = h end
+	end
+
+	-- seta da polícia
+	if inRound and State:GetAttribute("PoliceOn") and role == "Survivor" and not spec and lp.Character then
+		local r = lp.Character:FindFirstChild("HumanoidRootPart")
+		if r then
+			local to = Vector3.new(State:GetAttribute("PoliceX") - r.Position.X, 0, State:GetAttribute("PoliceZ") - r.Position.Z)
+			local look = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z).Unit
+			local right = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z).Unit
+			parrow.Rotation = math.deg(math.atan2(to:Dot(right), to:Dot(look)))
+			parrow.TextColor3 = flash and Color3.fromRGB(255, 20, 20) or Color3.fromRGB(40, 100, 255)
+			parrow.Visible = true
+			pdist.Text = math.floor(to.Magnitude) .. " m"
+		end
+	else
+		parrow.Visible = false
+		pdist.Text = ""
+	end
+
+	-- música de perigo da skin do Jason
+	local want = false
+	if inRound and jm and role ~= "Jason" then
+		local id = Config.JasonMusic[jm:GetAttribute("Skin") or ""] or ""
+		local jr = jm:FindFirstChild("HumanoidRootPart")
+		if id ~= "" and jr then
+			if music.SoundId ~= id then music.SoundId = id end
+			if not music.IsPlaying then music:Play() end
+			local d = (jr.Position - cam.CFrame.Position).Magnitude
+			music.Volume = math.clamp(1 - d / 45, 0, 1) ^ 1.5 * Prefs.music
+			want = true
+		end
+	end
+	if not want and music.IsPlaying then music:Stop() end
+end)
+
+applyPrefs()
+say("Bem-vindo! Toque em JOGAR para ver as opções.", 5)
+]]></ProtectedString></Properties></Item>
+</Item></Item>
+</roblox>
